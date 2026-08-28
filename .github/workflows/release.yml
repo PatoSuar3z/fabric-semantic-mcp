@@ -29,9 +29,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv pip install --system -e ".[dev]"
-      - run: ruff check src tests
-      - run: pytest -q
+        with:
+          python-version: "3.12"
+      - run: uv pip install -e ".[dev]"
+      - run: uv run --no-sync ruff check src tests
+      - run: uv run --no-sync pytest -q
 
   build:
     needs: test

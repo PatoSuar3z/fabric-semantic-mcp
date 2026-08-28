@@ -1,0 +1,23 @@
+name: Proponer una mejora
+description: Una idea para que la herramienta sirva mas
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Que problema resuelve
+      description: Contá la situacion concreta, no solo la solucion que imaginaste.
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: Como lo resolverias
+  - type: checkboxes
+    id: readonly
+    attributes:
+      label: Alcance
+      options:
+        - label: >
+            Entiendo que este proyecto es de solo lectura y no acepta operaciones
+            de escritura ni acceso a lakehouses/warehouses.
+          required: true

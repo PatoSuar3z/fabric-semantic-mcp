@@ -1,0 +1,30 @@
+name: Reportar un bug
+description: Algo no funciona como deberia
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Que pasa
+      description: Que esperabas y que paso en su lugar.
+    validations: { required: true }
+  - type: textarea
+    id: repro
+    attributes:
+      label: Como reproducirlo
+      description: La pregunta que hiciste, o los pasos del flujo de conexion donde fallo.
+    validations: { required: true }
+  - type: textarea
+    id: tmdl
+    attributes:
+      label: Fragmento de TMDL (si el problema es de esquema)
+      description: >
+        Si fallo la lectura del modelo, pega el fragmento de TMDL que lo causo.
+        Cambia los nombres si son sensibles: lo que importa es la estructura.
+      render: text
+  - type: input
+    id: env
+    attributes:
+      label: Entorno
+      placeholder: "macOS 15, Python 3.12, fabric-semantic-mcp 0.1.0"
+    validations: { required: true }

@@ -3,7 +3,9 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Este proyecto sigue [Versionado Semantico](https://semver.org/lang/es/).
 
-## [Sin publicar]
+## [0.1.0] - 2026-08-28
+
+Primera version publicada en PyPI.
 
 ### Agregado
 - Flujo de conexion guiado paso a paso, con estado persistente: verificar sesion

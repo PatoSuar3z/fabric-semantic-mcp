@@ -5,6 +5,7 @@
 ### Preguntale a tus datos de Microsoft Fabric. En castellano. Sin escribir DAX.
 
 [![CI](https://github.com/PatoSuar3z/fabric-semantic-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/PatoSuar3z/fabric-semantic-mcp/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/fabric-semantic-mcp.svg)](https://pypi.org/project/fabric-semantic-mcp/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)
 ![Solo lectura](https://img.shields.io/badge/🔒-solo%20lectura-brightgreen.svg)
@@ -47,7 +48,7 @@ az login
 **2.** Agregá el servidor a Claude Code:
 
 ```bash
-claude mcp add fabric-semantic -- uvx --from git+https://github.com/PatoSuar3z/fabric-semantic-mcp fabric-semantic-mcp
+claude mcp add fabric-semantic -- uvx fabric-semantic-mcp
 ```
 
 **3.** Decile a Claude: **"conectate a Fabric"**
@@ -64,11 +65,7 @@ En `claude_desktop_config.json`:
   "mcpServers": {
     "fabric-semantic": {
       "command": "uvx",
-      "args": [
-        "--from",
-        "git+https://github.com/PatoSuar3z/fabric-semantic-mcp",
-        "fabric-semantic-mcp"
-      ]
+      "args": ["fabric-semantic-mcp"]
     }
   }
 }
@@ -253,9 +250,9 @@ Este proyecto nunca lo va a hacer — es su garantía de seguridad. Existen otro
 MCP de Fabric con capacidades de escritura; la combinación correcta es instalar
 los dos por separado, para que cada uno declare honestamente lo que puede hacer.
 
-**¿Por qué la instalación es tan larga?**
-Porque todavía no está publicado en PyPI. Cuando lo esté, va a ser simplemente
-`uvx fabric-semantic-mcp`.
+**¿Tengo que instalar algo más?**
+No. `uvx` descarga el paquete y sus dependencias la primera vez y lo mantiene
+aislado del resto de tu Python.
 
 </details>
 

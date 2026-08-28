@@ -1,64 +1,49 @@
-<div align="center">
-
 # fabric-semantic-mcp
 
-### Preguntale a tus datos de Microsoft Fabric. En castellano. Sin escribir DAX.
+Preguntas de negocio en lenguaje natural sobre modelos semánticos de Microsoft
+Fabric. Solo lectura.
 
-[![CI](https://github.com/PatoSuar3z/fabric-semantic-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/PatoSuar3z/fabric-semantic-mcp/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/fabric-semantic-mcp.svg)](https://pypi.org/project/fabric-semantic-mcp/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)
-![Solo lectura](https://img.shields.io/badge/🔒-solo%20lectura-brightgreen.svg)
-
-</div>
-
----
 
 ```
-🧑  ¿cuanto vendimos por categoria el trimestre pasado?
+> ¿cuánto vendimos por categoría el trimestre pasado?
 
-🤖  Categoria A    1.240.500
-    Categoria B      880.300
-    Categoria C      415.900
+  Categoría A    1.240.500
+  Categoría B      880.300
+  Categoría C      415.900
 ```
 
-Eso es todo. Conectás Claude a tu modelo semántico de Fabric y le preguntás
-como le preguntarías a un analista.
+El DAX que se ejecutó queda siempre a la vista: la respuesta es auditable, no un
+número que hay que creer.
 
-<br>
+## Por qué existe
 
-## En tres frases
+La respuesta a *"¿cuánto vendimos de esto?"* ya está calculada. Vive en un modelo
+semántico, en una medida que alguien escribió con cuidado y que alimenta los
+tableros de la empresa. El problema es que consultarla fuera de un tablero
+requiere saber DAX, y eso deja a la mayoría esperando que alguien tenga tiempo.
 
-|   |   |
-|---|---|
-| 🎯 | **Usa las medidas oficiales de tu empresa.** Los mismos números que tus tableros, no un cálculo paralelo. |
-| 🔒 | **No puede romper nada.** Solo lectura, y solo modelos semánticos. Nunca escribe. |
-| ⚡ | **Se instala en dos minutos.** Sin registrar apps en Azure, sin pedirle permisos a TI. |
-
-<br>
+Esta herramienta le da a Claude acceso de lectura a ese modelo, con **las mismas
+medidas que ya usan los informes oficiales**. No reemplaza a Power BI: usa lo que
+Power BI ya tiene.
 
 ## Instalación
 
-**1.** Iniciá sesión en Azure (una sola vez):
+Requiere Python 3.10+, [uv](https://docs.astral.sh/uv/) y
+[Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli).
 
 ```bash
 az login
-```
-
-**2.** Agregá el servidor a Claude Code:
-
-```bash
 claude mcp add fabric-semantic -- uvx fabric-semantic-mcp
 ```
 
-**3.** Decile a Claude: **"conectate a Fabric"**
+No hay que registrar ninguna aplicación en Azure AD ni pedirle permisos a nadie:
+se reutiliza la sesión de Azure CLI que ya tenés en tu equipo. Si podés abrir el
+modelo en Power BI, podés consultarlo con esta herramienta.
 
-<details>
-<summary>Otros clientes MCP (Claude Desktop, etc.)</summary>
+### Otros clientes MCP
 
-<br>
-
-En `claude_desktop_config.json`:
+En `claude_desktop_config.json`, o el equivalente de tu cliente:
 
 ```json
 {
@@ -71,99 +56,24 @@ En `claude_desktop_config.json`:
 }
 ```
 
-Requiere Python 3.10+, [uv](https://docs.astral.sh/uv/) y
-[Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli).
+## Conexión guiada
 
-</details>
+Pedile a Claude que se conecte a Fabric. El flujo tiene estado, así que el
+asistente nunca improvisa el orden ni elige por vos:
 
-<br>
-
-## Cómo se usa
-
-Claude te lleva de la mano, paso a paso:
-
-```
- ①  ¿Tenés sesión de Azure?           →  si no, te explica cómo iniciarla
- ②  Estas son tus áreas de trabajo    →  elegís una
- ③  Estos son sus modelos semánticos  →  elegís uno
- ④  Estudiando el modelo...           →  tablas, medidas, relaciones, valores
- ▶️  Listo. Preguntá lo que quieras.
-```
-
-El paso ④ se paga **una sola vez por modelo**.
-
-<br>
-
-## Preguntas que puede responder
-
-> *¿cuánto vendimos por región este año?*
-
-> *¿cómo se calcula el margen bruto?* — te muestra el DAX de la medida
-
-> *comparame las ventas de este trimestre contra el anterior*
-
-> *¿qué valores puede tomar la columna Estado?*
-
-Y siempre te muestra el DAX que ejecutó, así podés auditarlo.
-
-<br>
-
-## 🔒 Por qué es seguro
-
-**No puede modificar nada.** No existe ninguna operación de escritura en el
-servidor. Cualquier consulta que no empiece con `EVALUATE` o `DEFINE` se rechaza
-antes de salir de tu computadora.
-
-**No puede ver lo que vos no podés ver.** Actúa con tu identidad y tus permisos.
-
-**Y esta es la parte importante:**
-
-> Solo consulta **modelos semánticos** — nunca lakehouses ni warehouses.
->
-> El modelo semántico aplica **Row Level Security**. El SQL endpoint de un
-> lakehouse **no**. Una herramienta que consulta lakehouses puede devolverle a
-> alguien filas que su propio tablero le oculta.
->
-> Al limitarse al modelo semántico, esta herramienta hereda exactamente los
-> permisos que tu organización ya definió, y **no puede exponer un solo dato
-> nuevo**.
-
-Sin telemetría: nada sale de tu equipo más allá de las APIs de Microsoft.
-
-<br>
-
----
-
-<details>
-<summary><h3>🛠️ Las 11 herramientas</h3></summary>
-
-<br>
-
-| Tool | Qué hace |
+| Paso | Qué pasa |
 |------|----------|
-| `check_azure_login` | Verifica la sesión y guía el login |
-| `list_workspaces` · `select_workspace` | Descubrir y elegir área de trabajo |
-| `list_models` · `select_model` | Descubrir y elegir modelo semántico |
-| `learn_model` | Lee el TMDL y perfila el modelo |
-| `setup_status` | En qué paso del flujo estás |
-| `get_model_schema` | Esquema completo o de una tabla |
-| `search_model` | Búsqueda difusa, para modelos con cientos de medidas |
-| `get_measure_definition` | El DAX de una medida |
-| `resolve_values` | Valores reales de una columna |
-| `run_dax` | Ejecuta la consulta, solo lectura |
-| `reset_session` | Volver a empezar |
+| Sesión | Verifica Azure. Si no hay sesión, te explica cómo iniciarla |
+| Área | Lista tus áreas de trabajo. Elegís por número, nombre o ID |
+| Modelo | Lista los modelos semánticos del área. Elegís uno |
+| Análisis | Estudia el modelo y arma el contexto para responder |
 
-Todas declaran `readOnlyHint`, así tu cliente MCP puede mostrarte que este
-servidor no modifica nada.
+El análisis se paga **una sola vez por modelo**: lo aprendido queda cacheado en
+`~/.fabric-semantic-mcp/`.
 
-</details>
+## Qué aprende del modelo
 
-<details>
-<summary><h3>🧠 Qué aprende del modelo</h3></summary>
-
-<br>
-
-`learn_model` no se limita a leer nombres de columnas:
+El análisis no se limita a leer nombres de columnas. Extrae:
 
 - **Tablas, columnas y tipos**, descartando las tablas de fecha automáticas que
   Power BI crea por detrás y que solo son ruido.
@@ -174,40 +84,83 @@ servidor no modifica nada.
 - **Las relaciones** entre tablas.
 - **Los valores reales** de las columnas de corte de baja cardinalidad.
 
-Ese último punto es el que más cambia la calidad de las respuestas. El usuario
+El último punto es el que más cambia la calidad de las respuestas. El usuario
 dice *"exportación"*, el dato dice `EX`. Sin ese perfilado, el filtro devuelve
 cero filas y la respuesta es incorrecta.
 
-</details>
+## Qué se le puede preguntar
 
-<details>
-<summary><h3>⚙️ Cómo funciona por dentro</h3></summary>
+> ¿cuánto vendimos por región este año?
 
-<br>
+> ¿cómo se calcula el margen bruto?
+
+> comparame las ventas de este trimestre contra el anterior
+
+> ¿qué valores puede tomar la columna Estado?
+
+La segunda merece una nota: como el análisis lee la expresión DAX de cada medida,
+la herramienta puede explicar cómo está definido un indicador. Es la pregunta que
+hoy obliga a abrir Power BI Desktop, y suele ser la más frecuente.
+
+## Seguridad
+
+**No puede modificar nada.** No existe ninguna operación de escritura en el
+servidor. Cualquier consulta que no empiece con `EVALUATE` o `DEFINE` se rechaza
+antes de salir de tu computadora.
+
+**No puede ver lo que vos no podés ver.** La autenticación es delegada: el
+servidor actúa con tu identidad y tus permisos. No hay service principals ni
+credenciales compartidas, y el token nunca se escribe a disco.
+
+**Solo consulta modelos semánticos**, nunca lakehouses ni warehouses. Esa
+restricción es deliberada, y es la garantía principal de la herramienta:
+
+> El modelo semántico aplica Row Level Security. El SQL endpoint de un lakehouse
+> no. Una herramienta que consulta lakehouses puede devolverle a una persona
+> filas que su propio tablero le oculta. Al limitarse al modelo semántico, esta
+> herramienta hereda exactamente los permisos que tu organización ya definió, y
+> no puede exponer un solo dato nuevo.
+
+Todas las herramientas declaran `readOnlyHint`, así que tu cliente MCP puede
+mostrarte que este servidor no modifica nada.
+
+## Cómo funciona
 
 Dos APIs de Microsoft, cada una para lo que sabe hacer:
 
-| | API | Para qué |
-|---|---|---|
-| 🔍 | `api.fabric.microsoft.com` | Descubrir workspaces, modelos, y leer el TMDL |
-| ⚡ | `api.powerbi.com` | Ejecutar el DAX vía `executeQueries` |
+- **Fabric API** (`api.fabric.microsoft.com`) descubre áreas de trabajo y
+  modelos, y devuelve la definición TMDL.
+- **Power BI API** (`api.powerbi.com`) ejecuta el DAX vía `executeQueries`.
 
-**Por qué el esquema no se lee con DAX.** Lo intuitivo sería pedir la metadata
-con `INFO.TABLES()` e `INFO.MEASURES()`. No funciona: `executeQueries` bloquea
-las funciones de metadata y las DMVs, y devuelve el error opaco `3239575574`.
+### Por qué el esquema no se lee con DAX
+
+Lo intuitivo sería pedir la metadata con `INFO.TABLES()` e `INFO.MEASURES()`. No
+funciona: `executeQueries` bloquea las funciones de metadata y las DMVs, y
+devuelve el error opaco `3239575574`.
 
 La ruta que sí funciona es `getDefinition` de la Fabric API, que devuelve el
 **TMDL completo** del modelo. Sale mejor que la idea original: el TMDL trae
 además la expresión DAX de cada medida, que `INFO.*` nunca hubiera dado.
 
-No se necesita capacidad Premium ni XMLA habilitado: **funciona con Power BI Pro**.
+No se necesita capacidad Premium ni XMLA habilitado: funciona con Power BI Pro.
 
-</details>
+## Herramientas
 
-<details>
-<summary><h3>💾 Qué se guarda en tu equipo</h3></summary>
+| Tool | Qué hace |
+|------|----------|
+| `check_azure_login` | Verifica la sesión y guía el login |
+| `list_workspaces` · `select_workspace` | Descubrir y elegir área de trabajo |
+| `list_models` · `select_model` | Descubrir y elegir modelo semántico |
+| `learn_model` | Lee el TMDL y perfila el modelo |
+| `setup_status` | En qué paso del flujo estás |
+| `get_model_schema` | Esquema completo o de una tabla |
+| `search_model` | Búsqueda difusa, para modelos con cientos de medidas |
+| `get_measure_definition` | La expresión DAX de una medida |
+| `resolve_values` | Valores reales de una columna |
+| `run_dax` | Ejecuta la consulta, solo lectura |
+| `reset_session` | Volver a empezar |
 
-<br>
+## Qué se guarda en tu equipo
 
 En `~/.fabric-semantic-mcp/`:
 
@@ -222,63 +175,45 @@ información sensible, borralo al terminar:
 rm -rf ~/.fabric-semantic-mcp
 ```
 
-</details>
+No hay telemetría: nada sale de tu equipo más allá de las APIs de Microsoft.
 
-<details>
-<summary><h3>❓ Preguntas frecuentes</h3></summary>
+## Limitaciones conocidas
 
-<br>
+| Limitación | Detalle |
+|---|---|
+| Documentación del modelo | Sin descripciones en las medidas, las respuestas son menos confiables. El perfilado ayuda, pero no reemplaza documentar |
+| Pensado para agregaciones | `executeQueries` permite una consulta por request y hasta 100.000 filas. No es una herramienta de extracción masiva |
+| Modelos grandes | Con cientos de medidas conviene buscar en el esquema en vez de volcarlo entero |
+| Análisis inicial | En un modelo grande puede tardar cerca de un minuto. Es una sola vez |
+
+## Preguntas frecuentes
 
 **¿Puede borrar o modificar mis datos?**
-No. No existe ninguna tool de escritura, y hay una validación que rechaza
+No. No existe ninguna herramienta de escritura, y hay una validación que rechaza
 cualquier consulta que no sea de lectura antes de enviarla.
 
 **¿Ve datos que yo no debería ver?**
-No. Actúa con tu identidad y el modelo aplica su Row Level Security igual que
+No. Actúa con tu identidad, y el modelo aplica su Row Level Security igual que
 cuando abrís un informe.
 
 **¿Necesito capacidad Premium o Fabric?**
 No. Funciona con Power BI Pro, porque no usa XMLA.
 
 **¿Tengo que pedirle algo a mi área de TI?**
-En general no: se usa la sesión de Azure CLI existente. Solo vas a necesitar
-ayuda si tu organización bloquea las APIs de Fabric por política, o si no tenés
-permiso de lectura sobre el área de trabajo.
+En general no. Solo si tu organización bloquea las APIs de Fabric por política, o
+si no tenés permiso de lectura sobre el área de trabajo.
 
 **¿Y si quiero escribir en Fabric?**
-Este proyecto nunca lo va a hacer — es su garantía de seguridad. Existen otros
-MCP de Fabric con capacidades de escritura; la combinación correcta es instalar
-los dos por separado, para que cada uno declare honestamente lo que puede hacer.
-
-**¿Tengo que instalar algo más?**
-No. `uvx` descarga el paquete y sus dependencias la primera vez y lo mantiene
-aislado del resto de tu Python.
-
-</details>
-
-<details>
-<summary><h3>⚠️ Limitaciones conocidas</h3></summary>
-
-<br>
-
-| Limitación | Detalle |
-|---|---|
-| Calidad de la documentación | Un modelo sin descripciones en sus medidas da respuestas menos confiables |
-| Pensado para agregaciones | `executeQueries` permite una consulta por request y hasta 100.000 filas |
-| Modelos muy grandes | Con cientos de medidas, usá `search_model` en vez de volcar el esquema entero |
-| Perfilado inicial | En un modelo grande, `learn_model` puede tardar cerca de un minuto. Es una sola vez |
-
-</details>
-
----
-
-<br>
+Este proyecto nunca lo va a hacer, porque es su garantía de seguridad. Existen
+otros MCP de Fabric con capacidades de escritura; la combinación correcta es
+instalar los dos por separado, para que cada uno declare honestamente lo que
+puede hacer.
 
 ## Contribuir
 
 Las mejoras son bienvenidas: código, documentación, o simplemente contar cómo te
-fue contra tu propio tenant. **Los tests corren sin red y sin acceso a Fabric**,
-así que podés contribuir aunque no tengas un entorno a mano.
+fue contra tu propio tenant. Los tests corren sin red y sin acceso a Fabric, así
+que podés contribuir aunque no tengas un entorno a mano.
 
 ```bash
 git clone git@github.com:PatoSuar3z/fabric-semantic-mcp.git
@@ -287,13 +222,11 @@ uv venv && uv pip install -e ".[dev]"
 uv run pytest
 ```
 
-Leé [CONTRIBUTING.md](CONTRIBUTING.md) antes de abrir un PR — sobre todo la
-sección de alcance.
+Antes de abrir un PR, leé la sección de alcance en
+[CONTRIBUTING](CONTRIBUTING.md): el proyecto no acepta operaciones de escritura
+ni acceso a lakehouses, y eso no va a cambiar.
 
-<br>
+## Licencia
 
-<div align="center">
-
-**MIT** · [Licencia](LICENSE) · [Seguridad](SECURITY.md) · [Changelog](CHANGELOG.md)
-
-</div>
+MIT — ver [LICENSE](LICENSE). Ver también [SECURITY](SECURITY.md) y
+[CHANGELOG](CHANGELOG.md).

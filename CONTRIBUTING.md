@@ -37,6 +37,17 @@ combinacion correcta es instalar los dos por separado.
   pensando en que va a leerlos una IA, no una persona.
 - Todo cambio en `tmdl.py` necesita un test con un fragmento TMDL real.
 
+## Publicar una version
+
+Las versiones las publican los mantenedores. El proceso es crear un tag:
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+GitHub Actions corre los tests, construye el paquete y lo publica en PyPI. No
+hay pasos manuales ni tokens que rotar: usa trusted publishing.
+
 ## Reportar un bug
 
 Lo mas util es el TMDL que rompio el parser, con los nombres cambiados si son

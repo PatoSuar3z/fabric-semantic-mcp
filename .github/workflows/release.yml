@@ -1,0 +1,60 @@
+name: Release
+
+# Publica el paquete en PyPI cuando se crea un tag de version (por ejemplo v0.1.0).
+#
+# Usa "trusted publishing" de PyPI: no hace falta guardar ningun token como
+# secreto en GitHub. Para activarlo, una sola vez:
+#
+#   1. Crear una cuenta en https://pypi.org
+#   2. Ir a https://pypi.org/manage/account/publishing/
+#   3. Agregar un "pending publisher" con estos datos exactos:
+#        PyPI Project Name : fabric-semantic-mcp
+#        Owner             : PatoSuar3z
+#        Repository name   : fabric-semantic-mcp
+#        Workflow name     : release.yml
+#        Environment name  : pypi
+#   4. Crear el environment "pypi" en Settings > Environments del repositorio
+#
+# Despues de eso, publicar una version es simplemente:
+#   git tag v0.1.0 && git push origin v0.1.0
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv pip install --system -e ".[dev]"
+      - run: ruff check src tests
+      - run: pytest -q
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Build sdist and wheel
+        run: uv build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write  # requerido por trusted publishing
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

@@ -27,6 +27,34 @@ Esta herramienta le da a Claude acceso de lectura a ese modelo, con **las mismas
 medidas que ya usan los informes oficiales**. No reemplaza a Power BI: usa lo que
 Power BI ya tiene.
 
+## Qué es esto, exactamente
+
+Si ya trabajás con MCP, saltate esta sección.
+
+Claude no puede consultar tus datos por su cuenta: no tiene acceso a tu red, a
+tus credenciales ni a tu tenant. **MCP** (Model Context Protocol) es el estándar
+que resuelve eso. Un *servidor MCP* es un programa que corre en tu máquina, se
+conecta a un sistema que vos ya usás, y le expone a Claude un conjunto acotado de
+operaciones —llamadas *tools*— que puede invocar.
+
+Este proyecto es un servidor MCP para modelos semánticos de Fabric. Corre local,
+usa tu sesión de Azure, y expone trece operaciones de lectura. Claude decide
+cuáles llamar y en qué orden según lo que le preguntes; vos ves cada llamada.
+
+Tres consecuencias que conviene tener claras:
+
+- **Nada sale de tu equipo.** El servidor habla con las APIs de Microsoft usando
+  tus credenciales. No hay un servicio intermedio.
+- **Claude solo puede hacer lo que las tools permiten.** Si no existe una
+  operación de escritura, no hay forma de que escriba, por más que se lo pidas.
+- **Podés auditar cada paso.** Las llamadas y sus resultados se ven en la
+  conversación, incluido el DAX que se ejecutó.
+
+El paquete incluye además una *skill*: un instructivo que Claude carga al
+trabajar con este servidor, y que le impone el orden correcto —inspeccionar el
+esquema y verificar los valores reales antes de escribir DAX—. Sin eso, un modelo
+de lenguaje inventa nombres de columnas que suenan razonables.
+
 ## Instalación
 
 Requiere Python 3.10+, [uv](https://docs.astral.sh/uv/) y
@@ -66,10 +94,15 @@ asistente nunca improvisa el orden ni elige por vos:
 | Sesión | Verifica Azure. Si no hay sesión, te explica cómo iniciarla |
 | Área | Lista tus áreas de trabajo. Elegís por número, nombre o ID |
 | Modelo | Lista los modelos semánticos del área. Elegís uno |
-| Análisis | Estudia el modelo y arma el contexto para responder |
+| Análisis | Estudia el modelo y te explica cómo está conformado |
 
 El análisis se paga **una sola vez por modelo**: lo aprendido queda cacheado en
 `~/.fabric-semantic-mcp/`.
+
+Al terminar no te deja frente a una pantalla en blanco: te devuelve un mapa del
+modelo —qué tipo de esquema es, cuál es la tabla de hechos y de qué tamaño, qué
+dimensiones tiene y por qué cortes podés preguntar— para que sepas qué preguntar
+antes de preguntarlo.
 
 ## Qué aprende del modelo
 
@@ -81,7 +114,10 @@ El análisis no se limita a leer nombres de columnas. Extrae:
   se calcula este indicador?"* sin abrir Power BI Desktop, y evita el error
   clásico de reproducir una medida a mano y obtener un número distinto al del
   tablero.
-- **Las relaciones** entre tablas.
+- **Las relaciones** entre tablas, con su cardinalidad y su dirección real.
+- **El rol de cada tabla**: qué es un hecho, qué es una dimensión, qué está
+  desconectado. Se deduce de la topología de relaciones y del tamaño de cada
+  tabla, no del nombre.
 - **Los valores reales** de las columnas de corte de baja cardinalidad.
 
 El último punto es el que más cambia la calidad de las respuestas. El usuario
@@ -101,6 +137,36 @@ cero filas y la respuesta es incorrecta.
 La segunda merece una nota: como el análisis lee la expresión DAX de cada medida,
 la herramienta puede explicar cómo está definido un indicador. Es la pregunta que
 hoy obliga a abrir Power BI Desktop, y suele ser la más frecuente.
+
+## Preguntas de modelado
+
+Además de responder sobre los datos, la herramienta responde sobre **el modelo
+mismo**: cómo está construido, qué tablas son hechos y cuáles dimensiones, cómo
+se relacionan y qué se puede cruzar con qué.
+
+> ¿cómo está armado este modelo?
+
+> ¿cuál es la tabla de hechos y cuáles son las dimensiones?
+
+> ¿por qué no puedo cortar las ventas por esta columna?
+
+> ¿qué contiene la tabla de clientes y con qué se relaciona?
+
+Esto sirve para dos cosas distintas. Para quien recién llega a un modelo, es la
+forma más rápida de entenderlo sin abrir Power BI Desktop. Y para cualquiera que
+vaya a preguntar por los datos, entender la estructura primero evita preguntas
+mal planteadas: si una tabla está desconectada del resto, filtrar por ella no va
+a cambiar ningún número, y es mejor saberlo antes que después.
+
+La clasificación no se adivina por el nombre de las tablas. Se deduce de la
+topología de relaciones —quién está del lado *muchos* y quién del lado *uno*— y
+se contrasta con el tamaño real de cada tabla. Esto importa más de lo que parece:
+las relaciones se pueden definir en cualquier dirección, y un modelo con
+relaciones invertidas engaña a cualquier heurística que solo mire los nombres.
+
+El análisis también señala problemas de modelado que afectan las respuestas:
+tablas sin relaciones, relaciones inactivas, y filtros bidireccionales que pueden
+producir resultados inesperados al combinar dimensiones.
 
 ## Seguridad
 
@@ -153,6 +219,8 @@ No se necesita capacidad Premium ni XMLA habilitado: funciona con Power BI Pro.
 | `list_models` · `select_model` | Descubrir y elegir modelo semántico |
 | `learn_model` | Lee el TMDL y perfila el modelo |
 | `setup_status` | En qué paso del flujo estás |
+| `explain_model` | Cómo está conformado el modelo: hechos, dimensiones, relaciones |
+| `describe_table` | Qué es una tabla, qué rol cumple y con qué se conecta |
 | `get_model_schema` | Esquema completo o de una tabla |
 | `search_model` | Búsqueda difusa, para modelos con cientos de medidas |
 | `get_measure_definition` | La expresión DAX de una medida |

@@ -155,6 +155,10 @@ def parse_relationships(text: str) -> list[dict]:
             current["crossFilter"] = s.split(":", 1)[1].strip()
         elif s.startswith("isActive:"):
             current["active"] = s.split(":", 1)[1].strip() != "false"
+        elif s.startswith("fromCardinality:"):
+            current["fromCardinality"] = s.split(":", 1)[1].strip()
+        elif s.startswith("toCardinality:"):
+            current["toCardinality"] = s.split(":", 1)[1].strip()
     if current.get("from") and current.get("to"):
         rels.append(current)
     return rels
@@ -211,3 +215,157 @@ def columns(card: dict, include_hidden: bool = False) -> list[dict]:
             if include_hidden or not c["hidden"]:
                 out.append({**c, "table": t["name"]})
     return out
+
+
+# --- model architecture -------------------------------------------------------
+# The TMDL already carries everything needed to explain how a model is built.
+# What follows reads the relationship topology to tell facts from dimensions,
+# so the user can understand the model, not just query it.
+
+_REF = re.compile(r"^\s*('(?:[^']|'')*'|[^.]+)\.(.+?)\s*$")
+
+
+def split_ref(ref: str) -> tuple[str, str]:
+    """Split 'Table.Column' or ''Table name'.Column' into its two parts."""
+    m = _REF.match(ref or "")
+    if not m:
+        return ref, ""
+    return _unquote(m.group(1)), _unquote(m.group(2))
+
+
+def many_one(rel: dict) -> tuple[str, str]:
+    """Return (many side, one side) of a relationship, as table names.
+
+    TMDL omits the cardinality in the common case, where 'from' is the many side.
+    But a relationship authored in reverse carries 'toCardinality: many', and
+    reading 'from' as the many side then mistakes a fact table for a dimension.
+    """
+    src, _ = split_ref(rel["from"])
+    dst, _ = split_ref(rel["to"])
+    if rel.get("toCardinality") == "many" or rel.get("fromCardinality") == "one":
+        return dst, src
+    return src, dst
+
+
+def _is_date_table(table: dict) -> bool:
+    name = table["name"].lower()
+    if any(w in name for w in ("fecha", "calendar", "date", "tiempo", "time")):
+        types = {(c.get("dataType") or "").lower() for c in table["columns"]}
+        return bool(types & {"datetime", "date"})
+    return False
+
+
+def classify_tables(card: dict) -> list[dict]:
+    """Assign a modelling role to every table, from the relationship topology.
+
+    A table on the *many* side of its relationships points outward at lookup
+    tables: that is a fact. A table only ever pointed *at* is a dimension. One
+    that does both sits mid-chain, which is what makes a model a snowflake.
+    """
+    by_name = {t["name"]: t for t in card["tables"]}
+    out_edges: dict[str, list[str]] = {n: [] for n in by_name}
+    in_edges: dict[str, list[str]] = {n: [] for n in by_name}
+
+    for rel in card["relationships"]:
+        many, one = many_one(rel)
+        if many in out_edges and one in in_edges:
+            out_edges[many].append(one)
+            in_edges[one].append(many)
+
+    roles = []
+    for name, table in by_name.items():  # noqa: B007
+        outs, ins = out_edges[name], in_edges[name]
+        n_measures = len(table["measures"])
+        n_columns = len(table["columns"])
+
+        if outs and not ins:
+            role, why = "hecho", "esta del lado muchos de todas sus relaciones"
+        elif outs and ins and _dominates(name, card):
+            role, why = "hecho", "es la tabla mas grande y filtra a las demas"
+        elif ins and not outs:
+            role = "dimension de fecha" if _is_date_table(table) else "dimension"
+            why = "las tablas de hechos la referencian"
+        elif ins and outs:
+            role, why = "dimension intermedia", "es referenciada y a la vez referencia a otra"
+        elif n_measures and n_columns <= 1:
+            role, why = "contenedor de medidas", "no tiene datos propios, solo medidas"
+        elif n_columns <= 2:
+            role, why = "tabla de parametro", "sin relaciones y con muy pocas columnas"
+        else:
+            role, why = "desconectada", "no participa en ninguna relacion"
+
+        roles.append({
+            "name": name, "role": role, "why": why,
+            "columns": n_columns, "measures": n_measures,
+            "points_to": sorted(set(outs)), "referenced_by": sorted(set(ins)),
+        })
+
+    order = {"hecho": 0, "dimension intermedia": 1, "dimension": 2,
+             "dimension de fecha": 3, "contenedor de medidas": 4,
+             "tabla de parametro": 5, "desconectada": 6}
+    roles.sort(key=lambda r: (order.get(r["role"], 9), -r["columns"], r["name"].lower()))
+    return roles
+
+
+def _dominates(name: str, card: dict) -> bool:
+    """True when a table is so much larger than the rest that it is the fact
+    table, even though a reversed relationship makes it look mid-chain."""
+    counts = card.get("row_counts") or {}
+    mine = counts.get(name)
+    others = [v for k, v in counts.items() if k != name]
+    return bool(mine and others and mine >= 10 * max(others))
+
+
+def schema_shape(roles: list[dict]) -> tuple[str, str]:
+    """Name the model's shape, and say what that implies for the user."""
+    facts = [r for r in roles if r["role"] == "hecho"]
+    mids = [r for r in roles if r["role"] == "dimension intermedia"]
+    dims = [r for r in roles if r["role"].startswith("dimension")]
+
+    if not facts and not dims:
+        return "plano", ("El modelo es una sola tabla sin relaciones: todo se "
+                         "agrega sobre ella directamente.")
+    if not facts:
+        return "sin hechos identificables", (
+            "No se detecto ninguna tabla del lado muchos. Puede ser un modelo de "
+            "una sola tabla, o las relaciones pueden estar definidas al reves.")
+    if mids:
+        return "copo de nieve", (
+            "Hay dimensiones que dependen de otras dimensiones. Los filtros se "
+            "propagan en cadena, asi que conviene filtrar por la dimension mas "
+            "cercana al hecho.")
+    if len(facts) > 1:
+        return "multiples hechos", (
+            "Hay mas de una tabla de hechos. Cuidado al combinarlas en una misma "
+            "consulta: solo comparten las dimensiones a las que ambas se conectan.")
+    return "estrella", (
+        "Una tabla de hechos rodeada de dimensiones directas. Es la forma mas "
+        "simple de consultar: se agrega el hecho y se corta por cualquier dimension.")
+
+
+def model_warnings(card: dict, roles: list[dict]) -> list[str]:
+    """Modelling issues worth telling the user about, in plain language."""
+    warnings = []
+    loose = [r["name"] for r in roles if r["role"] == "desconectada"]
+    if loose:
+        warnings.append(
+            f"Tablas sin relaciones: {', '.join(loose)}. No se pueden cruzar con el "
+            "resto del modelo; filtrar por ellas no afecta a las medidas."
+        )
+    inactive = [r for r in card["relationships"] if not r.get("active", True)]
+    if inactive:
+        warnings.append(
+            f"{len(inactive)} relacion(es) inactiva(s). Solo se aplican dentro de un "
+            "USERELATIONSHIP, asi que por defecto no filtran."
+        )
+    both = [r for r in card["relationships"] if r.get("crossFilter") == "bothDirections"]
+    if both:
+        warnings.append(
+            f"{len(both)} relacion(es) con filtro bidireccional. Pueden producir "
+            "resultados inesperados al combinar dimensiones."
+        )
+    if not any(r["role"].startswith("dimension") for r in roles):
+        warnings.append(
+            "No hay dimensiones: todos los cortes salen de columnas del propio hecho."
+        )
+    return warnings

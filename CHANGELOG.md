@@ -3,6 +3,25 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Este proyecto sigue [Versionado Semantico](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Agregado
+- Analisis de arquitectura del modelo: clasifica cada tabla como hecho,
+  dimension, dimension de fecha, intermedia, contenedor de medidas, tabla de
+  parametro o desconectada, a partir de la topologia de relaciones y del tamano
+  real de cada tabla.
+- `explain_model`: explica como esta conformado el modelo, que forma tiene el
+  esquema y que problemas de modelado pueden afectar las respuestas.
+- `describe_table`: explica una tabla, su rol y sus conexiones.
+- Conteo de filas por tabla durante el analisis.
+- El resumen posterior a `learn_model` ahora presenta el modelo en vez de
+  limitarse a listar su contenido.
+
+### Corregido
+- Las relaciones definidas en direccion inversa (`toCardinality: many`) se leian
+  al reves, lo que hacia que una tabla de hechos se clasificara como dimension y
+  tablas de busqueda como hechos.
+
 ## [0.1.0] - 2026-08-28
 
 Primera version publicada en PyPI.

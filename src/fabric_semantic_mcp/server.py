@@ -233,9 +233,34 @@ def learn_model(refresh: bool = False, profile: bool = True) -> str:
         )
         if profile:
             card["profile"] = _profile(s["workspace_id"], s["model_id"], card)
+            card["row_counts"] = _row_counts(s["workspace_id"], s["model_id"], card)
         state.write_card(s["model_id"], card)
     state.save(ready=True)
     return _summarize(card)
+
+
+def _row_counts(workspace_id: str, model_id: str, card: dict) -> dict:
+    """Row count per table. Size is the strongest hint about a table's role:
+    the fact table is almost always orders of magnitude larger than its lookups."""
+    counts: dict[str, int] = {}
+    tables = [t["name"] for t in card["tables"]]
+    for start in range(0, len(tables), PROFILE_CHUNK):
+        chunk = tables[start:start + PROFILE_CHUNK]
+        exprs = ", ".join(
+            f'"t{start + n}", COUNTROWS(\'{name}\')' for n, name in enumerate(chunk)
+        )
+        try:
+            res = fabric.execute_dax(workspace_id, model_id, f"EVALUATE ROW({exprs})")
+        except fabric.FabricError:
+            continue
+        if not res["rows"]:
+            continue
+        row = res["rows"][0]
+        for n, name in enumerate(chunk):
+            value = row.get(f"[t{start + n}]")
+            if isinstance(value, int):
+                counts[name] = value
+    return counts
 
 
 def _profile(workspace_id: str, model_id: str, card: dict) -> dict:
@@ -282,43 +307,103 @@ def _profile(workspace_id: str, model_id: str, card: dict) -> dict:
     return profile
 
 
+def _fmt(n) -> str:
+    return f"{n:,}".replace(",", ".") if isinstance(n, int) else "?"
+
+
+def _anatomy(card: dict) -> list[str]:
+    """The part a person reads to understand how the model is built."""
+    roles = tmdl.classify_tables(card)
+    shape, meaning = tmdl.schema_shape(roles)
+    counts = card.get("row_counts", {})
+
+    lines = [f"ESQUEMA: {shape}", f"  {meaning}", ""]
+
+    groups = [
+        ("TABLAS DE HECHOS", "hecho", "Contienen los datos que se miden y suman."),
+        ("DIMENSIONES", "dimension", "Aportan los cortes: por que columnas se puede agrupar."),
+        ("DIMENSIONES DE FECHA", "dimension de fecha", "Habilitan los cortes por tiempo."),
+        ("DIMENSIONES INTERMEDIAS", "dimension intermedia",
+         "Cuelgan de otra dimension, no del hecho."),
+        ("CONTENEDORES DE MEDIDAS", "contenedor de medidas", "Sin datos propios: agrupan medidas."),
+        ("TABLAS DE PARAMETRO", "tabla de parametro",
+         "Alimentan selectores, no se cruzan con el hecho."),
+        ("TABLAS DESCONECTADAS", "desconectada", "Sin relaciones con el resto del modelo."),
+    ]
+    for title, role, blurb in groups:
+        members = [r for r in roles if r["role"] == role]
+        if not members:
+            continue
+        lines += [f"{title}  -  {blurb}"]
+        for r in members:
+            rows = f"{_fmt(counts.get(r['name']))} filas" if r["name"] in counts else "filas ?"
+            detail = f"{r['columns']} columnas, {rows}"
+            if r["measures"]:
+                detail += f", {r['measures']} medidas"
+            lines.append(f"  {r['name']}  ({detail})")
+            if r["points_to"]:
+                lines.append(f"     se conecta a: {', '.join(r['points_to'])}")
+            elif r["referenced_by"]:
+                lines.append(f"     la usan: {', '.join(r['referenced_by'])}")
+        lines.append("")
+
+    if card["relationships"]:
+        lines += ["RELACIONES"]
+        for rel in card["relationships"]:
+            flag = "" if rel.get("active", True) else "   [inactiva]"
+            both = "   [bidireccional]" if rel.get("crossFilter") == "bothDirections" else ""
+            lines.append(f"  {rel['from']}  ->  {rel['to']}{flag}{both}")
+        lines.append("")
+
+    warnings = tmdl.model_warnings(card, roles)
+    if warnings:
+        lines += ["A TENER EN CUENTA"]
+        lines += [f"  - {w}" for w in warnings]
+        lines.append("")
+    return lines
+
+
 def _summarize(card: dict) -> str:
     ms = tmdl.measures(card)
     cols = tmdl.columns(card)
+    counts = card.get("row_counts", {})
     lines = [
-        "PASO 5 OK - modelo analizado. Ya podes hacer preguntas de negocio.",
+        "MODELO ANALIZADO. Ya podes hacer preguntas de negocio o de modelado.",
         "",
         f"Modelo        : {card['model']['name']}",
         f"Area          : {card['workspace']['name']}",
         f"Almacenamiento: {card['storage_mode']}",
         (f"Contenido     : {len(card['tables'])} tablas, {len(cols)} columnas, "
          f"{len(ms)} medidas, {len(card['relationships'])} relaciones"),
-        "",
-        "TABLAS",
     ]
-    for t in card["tables"]:
-        visible = [c for c in t["columns"] if not c["hidden"]]
-        lines.append(f"  - {t['name']}: {len(visible)} columnas, {len(t['measures'])} medidas")
+    if counts:
+        lines.append(f"Volumen       : {_fmt(sum(counts.values()))} filas en total")
+    lines += ["", "-" * 62, "COMO ESTA CONFORMADO EL MODELO", "-" * 62, ""]
+    lines += _anatomy(card)
+
+    lines += ["-" * 62, ""]
     if ms:
-        lines += ["", "MEDIDAS DISPONIBLES"]
-        for m in ms[:40]:
+        lines += ["MEDIDAS DISPONIBLES"]
+        for m in ms[:30]:
             desc = f" - {m['description']}" if m.get("description") else ""
-            lines.append(f"  - [{m['name']}]{desc}")
-        if len(ms) > 40:
-            lines.append(f"  ... y {len(ms) - 40} mas (usa search_model)")
+            lines.append(f"  [{m['name']}]{desc}")
+        if len(ms) > 30:
+            lines.append(f"  ... y {len(ms) - 30} mas (usa search_model)")
     else:
-        lines += ["", "Este modelo no define medidas: hay que agregar con las columnas."]
+        lines += ["Este modelo no define medidas: hay que agregar con las columnas."]
+
     profiled = card.get("profile", {})
     with_values = [k for k, v in profiled.items() if v.get("values")]
     if with_values:
-        header = f"COLUMNAS DE CORTE PERFILADAS ({len(with_values)}) - valores reales conocidos"
-        lines += ["", header]
-        for key in with_values[:12]:
+        lines += ["", f"COLUMNAS DE CORTE PERFILADAS ({len(with_values)})"]
+        for key in with_values[:10]:
             vals = profiled[key]["values"]
             preview = ", ".join(vals[:6]) + (" ..." if len(vals) > 6 else "")
-            lines.append(f"  - {key}: {preview}")
-    lines += ["", ("Antes de escribir DAX: usa search_model y resolve_values para "
-                   "confirmar nombres y valores exactos.")]
+            lines.append(f"  {key}: {preview}")
+
+    lines += ["", ("Para preguntas de negocio: confirma nombres con search_model y "
+                   "valores con resolve_values antes de escribir DAX."),
+              "Para preguntas de modelado: usa explain_model."]
     return "\n".join(lines)
 
 
@@ -492,6 +577,67 @@ def run_dax(query: str) -> str:
     note = (f"\n\nSe muestran {MAX_ROWS} de {len(rows)} filas. Agrega mas para reducir el detalle."
             if truncated else "")
     return f"{len(rows)} filas.\n\nDAX ejecutado:\n{query}\n\nResultado:\n{payload}{note}"
+
+
+@tool
+def explain_model() -> str:
+    """Explain how the semantic model is built: which tables are facts, which are
+    dimensions, how they relate, what shape the schema has, and what to watch out
+    for. Use this for modelling questions, not for data questions."""
+    s, err = _session_or_error("learn")
+    if err:
+        return err
+    card = state.read_card(s["model_id"])
+    header = [
+        f"ARQUITECTURA DE '{card['model']['name']}'",
+        (f"Area de trabajo: {card['workspace']['name']}  |  "
+         f"Almacenamiento: {card['storage_mode']}"),
+        "",
+    ]
+    return "\n".join(header + _anatomy(card))
+
+
+@tool
+def describe_table(table: str) -> str:
+    """Explain one table: what role it plays in the model, how it connects to the
+    rest, its columns and its measures."""
+    s, err = _session_or_error("learn")
+    if err:
+        return err
+    card = state.read_card(s["model_id"])
+    match = next((t for t in card["tables"] if t["name"].lower() == table.lower()), None)
+    if not match:
+        names = ", ".join(t["name"] for t in card["tables"])
+        return f"No existe la tabla '{table}'. Tablas del modelo: {names}"
+
+    role = next(r for r in tmdl.classify_tables(card) if r["name"] == match["name"])
+    rows = card.get("row_counts", {}).get(match["name"])
+    out = [
+        f"TABLA {match['name']}",
+        f"  Rol      : {role['role']}  ({role['why']})",
+        f"  Tamano   : {_fmt(rows)} filas" if rows is not None else "  Tamano   : desconocido",
+        f"  Contenido: {role['columns']} columnas, {role['measures']} medidas",
+    ]
+    if match["description"]:
+        out.append(f"  Nota     : {match['description']}")
+    if role["points_to"]:
+        out.append(f"  Se conecta a: {', '.join(role['points_to'])}")
+    if role["referenced_by"]:
+        out.append(f"  La usan     : {', '.join(role['referenced_by'])}")
+
+    out += ["", "COLUMNAS"]
+    for c in match["columns"]:
+        if c["hidden"]:
+            continue
+        key = f'{match["name"]}[{c["name"]}]'
+        info = card.get("profile", {}).get(key, {})
+        extra = f"  ({info['distinct']} valores distintos)" if info.get("distinct") else ""
+        desc = f" - {c['description']}" if c.get("description") else ""
+        out.append(f"  [{c['name']}] {c['dataType'] or '?'}{extra}{desc}")
+    if match["measures"]:
+        out += ["", "MEDIDAS"]
+        out += [f"  [{m['name']}]" for m in match["measures"] if not m["hidden"]]
+    return "\n".join(out)
 
 
 @tool

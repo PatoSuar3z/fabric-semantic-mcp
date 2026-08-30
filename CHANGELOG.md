@@ -3,7 +3,7 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Este proyecto sigue [Versionado Semantico](https://semver.org/lang/es/).
 
-## [Sin publicar]
+## [0.2.0] - 2026-08-30
 
 ### Agregado
 - Analisis de arquitectura del modelo: clasifica cada tabla como hecho,

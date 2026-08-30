@@ -1,6 +1,6 @@
 {
   "name": "fabric-semantic-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Preguntas de negocio en lenguaje natural sobre modelos semanticos de Microsoft Fabric. Solo lectura.",
   "author": { "name": "fabric-semantic-mcp contributors" },
   "homepage": "https://github.com/PatoSuar3z/fabric-semantic-mcp",

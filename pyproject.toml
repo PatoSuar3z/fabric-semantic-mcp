@@ -1,6 +1,6 @@
 [project]
 name = "fabric-semantic-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "MCP server for asking business questions to Microsoft Fabric semantic models. Read-only."
 readme = "README.md"
 requires-python = ">=3.10"

@@ -277,10 +277,26 @@ otros MCP de Fabric con capacidades de escritura; la combinación correcta es
 instalar los dos por separado, para que cada uno declare honestamente lo que
 puede hacer.
 
+## Probarlo sin datos reales
+
+El repositorio incluye un modelo de demostración: un esquema estrella chico, con
+datos generados de forma determinista dentro de Power Query, que podés desplegar
+en cualquier área de trabajo propia.
+
+```bash
+python scripts/deploy_demo.py --list
+python scripts/deploy_demo.py --workspace "Mi Sandbox"
+```
+
+Sirve para probar la herramienta sin tocar información sensible, y para que
+cualquiera pueda reproducir un problema al reportarlo. Los detalles están en
+[demo/README.md](demo/README.md).
+
 ## Contribuir
 
 Las mejoras son bienvenidas: código, documentación, o simplemente contar cómo te
-fue contra tu propio tenant. Los tests corren sin red y sin acceso a Fabric, así
+fue contra tu propio tenant. Los tests corren sin red y sin acceso a Fabric —el
+modelo de demostración se construye en memoria y se lee con el mismo parser—, así
 que podés contribuir aunque no tengas un entorno a mano.
 
 ```bash

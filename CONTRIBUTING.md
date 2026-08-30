@@ -53,6 +53,9 @@ hay pasos manuales ni tokens que rotar: usa trusted publishing.
 Lo mas util es el TMDL que rompio el parser, con los nombres cambiados si son
 sensibles. Con eso se escribe el test que evita la regresion.
 
+Si el problema se puede reproducir sobre el modelo de demostracion
+(`scripts/deploy_demo.py`), decilo: eso lo vuelve verificable para cualquiera.
+
 ## Aportar compatibilidad
 
 Si probaste la herramienta contra un tipo de modelo que no esta cubierto

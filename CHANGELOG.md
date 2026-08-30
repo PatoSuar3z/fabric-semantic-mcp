@@ -3,6 +3,16 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Este proyecto sigue [Versionado Semantico](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Agregado
+- Modelo de demostracion desplegable (`demo/`, `scripts/deploy_demo.py`): esquema
+  estrella con datos generados de forma determinista en Power Query, sin origen
+  externo. Incluye a proposito una relacion definida al reves y una tabla sin
+  relaciones, para ejercitar los casos que rompen un lector de esquemas ingenuo.
+- El modelo de demostracion funciona ademas como fixture de pruebas: la suite lo
+  construye en memoria y lo lee con el mismo parser, sin red ni tenant.
+
 ## [0.2.0] - 2026-08-30
 
 ### Agregado

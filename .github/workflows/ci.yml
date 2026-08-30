@@ -20,6 +20,6 @@ jobs:
       - name: Install
         run: uv pip install -e ".[dev]"
       - name: Lint
-        run: uv run --no-sync ruff check src tests
+        run: uv run --no-sync ruff check src tests demo scripts
       - name: Test
         run: uv run --no-sync pytest -q

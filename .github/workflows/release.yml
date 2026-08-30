@@ -32,7 +32,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv pip install -e ".[dev]"
-      - run: uv run --no-sync ruff check src tests
+      - run: uv run --no-sync ruff check src tests demo scripts
       - run: uv run --no-sync pytest -q
 
   build:
